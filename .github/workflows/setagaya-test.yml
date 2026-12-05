@@ -1,0 +1,58 @@
+# 世田谷区のテスト：地図の部品の取得と、水面（多摩川など）の上のマスの判定。
+# GitHub の「Actions」タブから手動で実行する。
+# 0) アップロードした setagaya_test.zip があれば展開する（scripts/ と data/ が入っている）
+# 1) 地理院の最適化ベクトルタイルから世田谷区のまわりだけを切り出して map/tiles に分ける
+# 2) 見た目の設定・記号・文字の形・MapLibre を map/ に保存
+# 3) 水面の上のマスを調べて data/setagaya_水面のマス.json に保存
+# 4) コミット
+name: 世田谷区のテスト（地図の部品と水面）
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: zip を展開する
+        run: |
+          if [ -f setagaya_test.zip ]; then unzip -o setagaya_test.zip && git rm -q setagaya_test.zip; fi
+          ls scripts data
+
+      - name: PMTiles の道具を入れる
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/pm
+          gh release download --repo protomaps/go-pmtiles --pattern '*Linux_x86_64.tar.gz' --dir /tmp/pm
+          tar -xzf /tmp/pm/*.tar.gz -C /tmp/pm
+
+      - name: 世田谷区のまわりだけ切り出す
+        run: |
+          /tmp/pm/pmtiles extract \
+            https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/optimal_bvmap-v1.pmtiles \
+            /tmp/area.pmtiles --bbox=139.570,35.580,139.700,35.690 --maxzoom=16
+          rm -rf map/tiles
+          python3 scripts/pmtiles_to_dir.py /tmp/area.pmtiles map/tiles 139.570 35.580 139.700 35.690
+
+      - name: 見た目の設定・記号・文字の形・部品を取得
+        run: python3 scripts/fetch_map_assets.py map
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 水面の上のマスを調べる
+        run: |
+          pip install shapely mapbox-vector-tile
+          cd scripts && python3 water_cells_setagaya.py ../data/setagaya_geo.json ../map/tiles ../data/setagaya_水面のマス.json
+
+      - name: 保存（コミット）
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "世田谷区：地図の部品と水面のマス" || echo "変更なし"
+          git push
