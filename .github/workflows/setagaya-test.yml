@@ -38,7 +38,7 @@ jobs:
           python3 scripts/pmtiles_to_dir.py /tmp/area.pmtiles map/tiles 139.570 35.580 139.700 35.690
 
       - name: 見た目の設定・記号・文字の形・部品を取得
-        run: python3 scripts/fetch_map_assets.py map
+        run: python3 scripts/fetch_map_assets.py map 139.570,35.580,139.700,35.690
 
       - uses: actions/setup-python@v5
         with:

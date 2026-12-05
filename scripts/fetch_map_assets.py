@@ -47,6 +47,8 @@ def font_stacks(style):
         walk((l.get("layout") or {}).get("text-font"))
     return sorted(stacks)
 
+BOUNDS = [139.695, 35.685, 139.900, 35.840]
+
 def main(out):
     log = {"取得日時": datetime.now(timezone.utc).isoformat(), "見た目の設定": STYLE_URL, "取得したもの": [], "取得できなかったもの": []}
     style = json.loads(get(STYLE_URL))
@@ -96,7 +98,7 @@ def main(out):
             new = dict(src)
             new.pop("url", None)
             new["tiles"] = ["LOCAL_TILES/{z}/{x}/{y}.pbf"]
-            new["bounds"] = [139.695, 35.685, 139.900, 35.840]  # 文京区・足立区
+            new["bounds"] = BOUNDS  # 切り出した範囲（2つ目の引数で指定。省略時は文京区・足立区）
             style["sources"][k] = new
             print(f"地図データの場所を自前に変更：{k}（元の設定 {where[:300]}）")
         else:
@@ -111,4 +113,6 @@ def main(out):
     save(os.path.join(out, "取得記録.json"), json.dumps(log, ensure_ascii=False, indent=1).encode("utf-8"))
 
 if __name__ == "__main__":
+    if len(sys.argv) > 2:   # 例: 139.570,35.580,139.700,35.690
+        BOUNDS = [float(v) for v in sys.argv[2].split(",")]
     main(sys.argv[1])
