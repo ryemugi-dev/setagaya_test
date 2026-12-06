@@ -62,13 +62,13 @@ footer{font-size:11.5px;color:var(--muted)}
   </div>
   <div><p class="label">年度</p><div class="chips" id="year" role="group" aria-label="年度"></div></div>
   <div><p class="label">クラス</p><div class="chips" id="age" role="group" aria-label="クラス"></div></div>
-  <div id="numRow"><p class="label">点の数字（比べる用。本番ではどれか1つに）</p><div class="chips" id="num" role="group" aria-label="点の数字"></div></div>
   <div id="thRow" hidden><p class="label">指数</p><div class="chips" id="th" role="group" aria-label="指数"></div></div>
   <div id="map"></div>
   <p class="err" id="err" hidden></p>
   <div class="legend" id="legend"></div>
   <div class="panel" id="info" aria-live="polite"></div>
   <footer>
+    <p class="note">点の判定は4月1日と10月1日の2時点だけを見た推測です（区が公表している空きの資料が10月1日時点まで）。途中で一度埋まり、10月にたまたま空いた可能性もあります。2027年度に新しくできる施設は住所が未公表のため、丁目のおおよその位置に置いています。</p>
     <p class="note">4月1次の募集：世田谷区「4月入園の入園可能数（1次）」（2024〜2027年度）。10/1の空き：「11月入園の募集（10月1日時点の空き）」。同じ住所の園は、点を少し（約12m）ずらしています。</p>
     <p class="note">4/1の空き：世田谷区「5月入園の募集（4月1日時点の空き）」（2024〜2026年度）。指数：世田谷区「4月入園 指数分布」（2025・2026年度、地域ごと）。通園圏は、区を250m四方のマスに分け、マスの中心から半径800m（直線）以内の園の空きを合計した値です。区の境の近くでは、隣の区・川崎市などの園は含みません。家庭的保育は地図に載せていません。2027年度に新しくできる施設は住所が未公表のため、丁目のおおよその位置に置いています。</p>
     <p class="note">出典：世田谷区の公開資料、e-Stat 国勢調査 小地域境界データ（2020年、区境・町丁目）、国土交通省「位置参照情報」（園の位置）を加工して作成。地域の境は、区の「保育のご案内」の地図をもとに町丁目単位で作成（池尻4丁目33〜39番は北沢地域ですが、地図上は世田谷地域に含まれます）。
@@ -87,10 +87,25 @@ footer{font-size:11.5px;color:var(--muted)}
   var UPPER = [1, 2, 4, 6], LABELS = ["0", "〜1", "〜2", "〜4", "〜6", "6超"];   // 空き（人）の区切り
   var P_UPPER = [20, 40, 55, 65, 75], P_LABELS = ["〜20%", "〜40%", "〜55%", "〜65%", "〜75%", "75%超"];  // 指数（割合）の区切り
   var ALL = -1, LAST = D.years.length - 1;
+  // 点：数字＝4月1次の募集、色＝選んだ年度の判定（文京区と同じ考え方。年度最後の時点は10/1）
   var NUMS = [["b", "4月1次の募集"], ["v", "4/1の空き"], ["w", "10/1の空き（年度最後）"]];
-  var state = {view:"site", year:LAST, syear:D.syears.length - 1, iyear:D.idxYears.length - 1, age:1, th:2, num:"b", pt:null, sel:null};
-  function numName(k){ return NUMS.filter(function(n){ return n[0] === k; })[0][1]; }
-  function syears(){ return state.num === "b" ? D.syears : D.years; }
+  var DOT = {
+    h:{label:"空きが残った（4/1・10/1とも空き）", short:"空きが残った", fill:"#104281", line:"#ffffff", text:"#ffffff"},
+    f:{label:"途中で埋まった（4/1は空き、10/1は空きなし）", short:"途中で埋まった", fill:"#86b6ef", line:"#ffffff", text:"#0b2c57"},
+    n:{label:"4/1時点で空きなし", short:"4/1空きなし", fill:"#ffffff", line:"#9aa6b5", text:"#7d8796"},
+    e:{label:"判定できない（空きの資料に載っていない）", short:"判定できない", fill:"#eceef1", line:"#b3bcc8", text:"#5d6b7e"},
+    x:{label:"判定なし（2027年度はまだ）", short:"判定なし", fill:"#c8d6e8", line:"#ffffff", text:"#1b2533"}
+  };
+  var state = {view:"site", year:LAST, syear:D.syears.length - 1, iyear:D.idxYears.length - 1, age:1, th:2, pt:null, sel:null};
+  function syears(){ return D.syears; }
+  function judge(s, y, a){   // y：D.syears の番号
+    if (y >= D.years.length) return "x";
+    var v = s.v[y] ? s.v[y][a] : null, w = s.w[y] ? s.w[y][a] : null;
+    if (v == null) return "e";
+    if (v === 0) return "n";
+    if (w == null) return "e";
+    return w > 0 ? "h" : "f";
+  }
 
   function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
   function pressOnly(box, b){ box.querySelectorAll("button").forEach(function(x){ x.setAttribute("aria-pressed", String(x === b)); }); }
@@ -112,8 +127,7 @@ footer{font-size:11.5px;color:var(--muted)}
                function(v){ state.year = v; refresh(); });
     chips(document.getElementById("age"), D.ages.map(function(a, i){ return [i, a]; }), state.age, function(v){ state.age = v; refresh(); });
     document.getElementById("thRow").hidden = state.view !== "idx";
-    document.getElementById("numRow").hidden = state.view !== "site";
-    chips(document.getElementById("num"), NUMS, state.num, function(v){ state.num = v; drawControls(); refresh(); });
+
     chips(document.getElementById("th"), D.bins.slice(0, 5).map(function(b, i){ return [i, b + "で入園"]; }), state.th, function(v){ state.th = v; refresh(); });
   }
   document.getElementById("viewSeg").addEventListener("click", function(ev){
@@ -166,23 +180,25 @@ footer{font-size:11.5px;color:var(--muted)}
     return {type:"FeatureCollection", features:[{type:"Feature", properties:{}, geometry:{type:"Polygon", coordinates:[pts]}},
       {type:"Feature", properties:{c:1}, geometry:{type:"Point", coordinates:[lon, lat]}}]};
   }
-  function sval(s){ var y = s[state.num][state.syear]; return y ? y[state.age] : null; }
+  function sval(s){ var y = s.b[state.syear]; return y ? y[state.age] : null; }
   function sitesGeo(){
     return {type:"FeatureCollection", features:D.sites.map(function(s, i){
-      var v = sval(s), img = "d|" + (s.nw ? "new" : s.a) + "|" + (v == null ? "" : v);
-      return {type:"Feature", properties:{idx:i, color:AREA_COLOR[s.a], nw:s.nw ? 1 : 0, img:img, r:v == null ? 0 : 1}, geometry:{type:"Point", coordinates:[s.lon, s.lat]}};
+      var v = sval(s), j = v == null ? "" : judge(s, state.syear, state.age), img = "d|" + j + "|" + (v == null ? "" : v);
+      return {type:"Feature", properties:{idx:i, color:AREA_COLOR[s.a], nw:s.nw ? 1 : 0, img:img, r:{h:4, f:3, x:2, e:1, n:1}[j] || 0},
+              geometry:{type:"Point", coordinates:[s.lon, s.lat]}};
     })};
   }
   var DPR = Math.min(window.devicePixelRatio || 1, 3);
-  function makeDot(id){   // 点の画像：地域の色の丸に数字。数字がない（クラスなし・資料なし）は小さい白抜き
-    var m = /^d\|([^|]+)\|(.*)$/.exec(id); if (!m) return;
-    var col = m[1] === "new" ? "#ffffff" : AREA_COLOR[m[1]], txt = m[2], empty = txt === "";
-    var S = empty ? 12 : (txt.length >= 3 ? 30 : 24), c = document.createElement("canvas");
+  function makeDot(id){   // 点の画像：判定の色の丸に4月1次の募集の数字。数字がない（クラスなし）は小さい点線の丸
+    var m = /^d\|([a-z]*)\|(.*)$/.exec(id); if (!m) return;
+    var txt = m[2], empty = txt === "", d = DOT[m[1]] || {fill:"#ffffff", line:"#9aa6b5"};
+    var S = empty ? 12 : (txt.length >= 3 ? 30 : 26), c = document.createElement("canvas");
     c.width = c.height = S * DPR; var g = c.getContext("2d"); g.scale(DPR, DPR);
     g.beginPath(); g.arc(S/2, S/2, S/2 - 1.5, 0, Math.PI*2);
-    g.fillStyle = empty ? "#ffffff" : col; g.fill(); g.lineWidth = 2;
-    g.strokeStyle = empty || m[1] === "new" ? (m[1] === "new" ? "#1b2533" : col) : "#ffffff"; g.stroke();
-    if (!empty) { g.fillStyle = m[1] === "new" ? "#1b2533" : "#ffffff"; g.font = "700 13px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(txt, S/2, S/2 + 0.5); }
+    g.fillStyle = d.fill; g.fill(); g.lineWidth = 2; g.strokeStyle = d.line;
+    if (empty) g.setLineDash([2, 2]);
+    g.stroke();
+    if (!empty) { g.fillStyle = d.text; g.font = "700 " + (txt.length > 1 ? 12 : 14) + "px -apple-system,'Hiragino Sans',sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(txt, S/2, S/2 + 0.5); }
     map.addImage(id, g.getImageData(0, 0, c.width, c.height), {pixelRatio:DPR});
   }
 
@@ -327,7 +343,7 @@ footer{font-size:11.5px;color:var(--muted)}
       var ul2 = el("ul", "near");
       state.sel.forEach(function(k){ var s2 = D.sites[k], li = el("li"), b = el("button", "chip", s2.n); b.type = "button";
         b.addEventListener("click", function(){ state.sel = k; showInfo(); }); li.appendChild(b);
-        li.appendChild(el("span", "m", "　" + numName(state.num) + " " + vtext(sval(s2)))); ul2.appendChild(li); });
+        li.appendChild(el("span", "m", "　4月1次の募集 " + vtext(sval(s2)) + "・" + DOT[judge(s2, state.syear, state.age)].short)); ul2.appendChild(li); });
       info.appendChild(ul2); return;
     }
     var s = D.sites[state.sel];
@@ -344,6 +360,11 @@ footer{font-size:11.5px;color:var(--muted)}
       });
       w.appendChild(t); info.appendChild(w);
     });
+    var jt = el("div", "tbl"), t2 = el("table"), h2 = el("tr"); h2.appendChild(el("th", null, "判定（" + D.ages[a] + "）"));
+    D.syears.forEach(function(y){ h2.appendChild(el("th", null, y + "年度")); }); t2.appendChild(h2);
+    var r2 = el("tr", "cur"); r2.appendChild(el("td", null, D.ages[a]));
+    D.syears.forEach(function(_, i){ r2.appendChild(el("td", null, DOT[judge(s, i, a)].short)); }); t2.appendChild(r2);
+    jt.appendChild(t2); info.appendChild(jt);
     info.appendChild(el("p", "note", "－＝クラスがない、または資料に載っていない年"));
   }
   function areaInfo(info, area){
@@ -371,10 +392,12 @@ footer{font-size:11.5px;color:var(--muted)}
       box.appendChild(el("span", "ttl", D.idxYears[state.iyear] + "年度・" + D.ages[state.age] + "：入園した子のうち指数「" + D.bins[state.th] + "」で入園した割合　赤＝少ない／青＝多い"));
       P_LABELS.forEach(function(l, i){ item(RAMP[i], l); }); item("#cfcfcf", "データなし"); return;
     }
-    box.appendChild(el("span", "ttl", "点の数字：" + numName(state.num) + "（" + syears()[state.syear] + "年度・" + D.ages[state.age] + "）　白抜きの小さい点＝クラスなし・資料なし"));
-    Object.keys(AREA_COLOR).forEach(function(a){ item(AREA_COLOR[a], a); });
-    var s = el("span"), b = el("b"); b.style.background = "#fff"; b.style.borderRadius = "50%"; b.style.boxShadow = "0 0 0 2px #1b2533";
-    s.appendChild(b); s.appendChild(document.createTextNode("2027年度新設（位置は仮）")); box.appendChild(s);
+    box.appendChild(el("span", "ttl", "数字＝4月1次の募集、色＝判定（" + D.syears[state.syear] + "年度・" + D.ages[state.age] + "）"));
+    (state.syear >= D.years.length ? ["x"] : ["h", "f", "n", "e"]).forEach(function(k){
+      var d = DOT[k], s = el("span"), b = el("b"); b.style.background = d.fill; b.style.borderRadius = "50%"; b.style.boxShadow = "0 0 0 2px " + d.line + ", 0 0 0 3px #c4ccd6";
+      s.appendChild(b); s.appendChild(document.createTextNode(d.label)); box.appendChild(s); });
+    var s3 = el("span"), b3 = el("b"); b3.style.background = "#fff"; b3.style.borderRadius = "50%"; b3.style.width = b3.style.height = "10px"; b3.style.boxShadow = "0 0 0 1px #9aa6b5";
+    s3.appendChild(b3); s3.appendChild(document.createTextNode("小さい点＝その年齢のクラスなし・資料なし")); box.appendChild(s3);
   }
 
   drawControls(); drawLegend(); showInfo();
